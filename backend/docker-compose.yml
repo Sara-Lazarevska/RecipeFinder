@@ -1,0 +1,52 @@
+version: '3.9'
+
+services:
+  db:
+    image: postgres:15
+    container_name: recipefinder-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-recipefinder}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-recipefinder}
+      POSTGRES_DB: ${POSTGRES_DB:-recipefinder}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-recipefinder}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: recipefinder-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/${POSTGRES_DB:-recipefinder}
+      - SPRING_DATASOURCE_USERNAME=${POSTGRES_USER:-recipefinder}
+      - SPRING_DATASOURCE_PASSWORD=${POSTGRES_PASSWORD:-recipefinder}
+      - SPRING_DATASOURCE_DRIVER=org.postgresql.Driver
+      - SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.PostgreSQLDialect
+      - RECIPEFINDER_PROVIDERS_SPOONACULAR_API_KEY=${SPOONACULAR_API_KEY:-}
+    ports:
+      - "8081:8080"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: recipefinder-frontend
+    ports:
+      - "5173:80"
+    environment:
+      - VITE_API_BASE_URL=http://localhost:8081
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
